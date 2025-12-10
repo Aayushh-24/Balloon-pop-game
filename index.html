@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Balloon Pump Game - IDZ Digital Assignment</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.60.0/phaser.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(to bottom, #87CEEB 0%, #E0F6FF 100%);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+        #game-container {
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">Loading Amazing Balloon Game...</div>
+    <div id="game-container"></div>
+    
+    <script>
+        // ============================================
+        // PROFESSIONAL BALLOON PUMP GAME
+        // Created for IDZ Digital Assignment
+        // ============================================
+
+        class BalloonPumpGame extends Phaser.Scene {
+            constructor() {
+                super({ key: 'BalloonPumpGame' });
+                
+                // Game State
+                this.currentLetter = 0;
+                this.balloons = [];
+                this.isPumping = false;
+                this.currentBalloon = null;
+                this.pumpCount = 0;
+                this.maxPumps = 6;
+                
+                // Balloon colors matching reference
+                this.balloonColors = [
+                    0xFF69B4, // Pink
+                    0x4169E1, // Blue  
+                    0xFFD700, // Yellow
+                    0xDA70D6, // Purple
+                    0xFF4500, // Orange
+                    0x00CED1, // Cyan
+                    0x32CD32, // Green
+                    0xFF1493, // Deep Pink
+                    0xFF8C00, // Dark Orange
+                    0x9370DB  // Medium Purple
+                ];
+                
+                // Letter sequence A-Z
+                this.letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+            }
+
+            preload() {
+                // Show loading progress
+                this.load.on('progress', (value) => {
+                    console.log('Loading: ' + Math.floor(value * 100) + '%');
+                });
+            }
+
+            create() {
+                const { width, height } = this.cameras.main;
+                
+                // Remove loading text
+                const loadingEl = document.getElementById('loading');
+                if (loadingEl) loadingEl.style.display = 'none';
+                
+                // Create beautiful gradient background
+                this.createBackground();
+                
+                // Animated floating clouds
+                this.createClouds();
+                
+                // Build pump machine
+                this.buildPumpMachine();
+                
+                // Setup interactions
+                this.setupInteractions();
+                
+                // Spawn initial balloon
+                this.time.delayedCall(500, () => this.spawnBalloon());
+                
+                // Add subtle particles
+                this.createAmbientParticles();
+            }
+
+            createBackground() {
+                const { width, height } = this.cameras.main;
+                
+                // Soft gradient background
+                const gradient = this.add.graphics();
+                gradient.fillGradientStyle(0xFFF8DC, 0xFFF8DC, 0xFFEFD5, 0xFFEFD5, 1);
+                gradient.fillRect(0, 0, width, height);
+            }
+
+            createClouds() {
+                const { width, height } = this.cameras.main;
+                
+                // Create 6 beautiful clouds
+                for (let i = 0; i < 6; i++) {
+                    const cloud = this.createCloud(
+                        Phaser.Math.Between(100, width - 100),
+                        Phaser.Math.Between(50, 250)
+                    );
+                    
+                    // Gentle floating animation
+                    this.tweens.add({
+                        targets: cloud,
+                        x: '+=100',
+                        y: '+=20',
+                        duration: 15000 + Math.random() * 10000,
+                        yoyo: true,
+                        repeat: -1,
+                        ease: 'Sine.easeInOut'
+                    });
+                }
+            }
+
+            createCloud(x, y) {
+                const cloud = this.add.graphics({ x, y });
+                cloud.fillStyle(0xFFFFFF, 0.85);
+                
+                // Draw fluffy cloud shape
+                cloud.fillCircle(-30, 0, 25);
+                cloud.fillCircle(-15, -10, 30);
+                cloud.fillCircle(0, -5, 28);
+                cloud.fillCircle(20, 0, 26);
+                cloud.fillCircle(35, -8, 22);
+                cloud.fillCircle(15, 5, 20);
+                
+                return cloud;
+            }
+
+            buildPumpMachine() {
+                const { width, height } = this.cameras.main;
+                
+                // Main pump container - bottom right position
+                this.pumpContainer = this.add.container(width - 200, height - 150);
+                
+                // --- LAYER 0: HANDLE (BACK) ---
+                this.pumpHandle = this.add.graphics();
+                this.pumpHandle.fillStyle(0x8B7FD9, 1);
+                this.pumpHandle.lineStyle(4, 0x000000, 1);
+                
+                // T-shaped handle
+                this.pumpHandle.fillRoundedRect(-35, -120, 70, 25, 8);
+                this.pumpHandle.strokeRoundedRect(-35, -120, 70, 25, 8);
+                
+                // Handle shaft
+                this.pumpHandle.fillRoundedRect(-8, -95, 16, 80, 6);
+                this.pumpHandle.strokeRoundedRect(-8, -95, 16, 80, 6);
+                
+                this.pumpHandleRestY = 0;
+                this.pumpContainer.add(this.pumpHandle);
+                
+                // --- LAYER 1: NOZZLE (MIDDLE) ---
+                this.pumpNozzle = this.add.graphics();
+                this.pumpNozzle.x = -80;
+                this.pumpNozzle.y = -25;
+                
+                // Purple L-shaped nozzle
+                this.pumpNozzle.fillStyle(0x8B7FD9, 1);
+                this.pumpNozzle.lineStyle(4, 0x000000, 1);
+                
+                // Vertical part
+                this.pumpNozzle.fillRoundedRect(-8, -20, 16, 50, 6);
+                this.pumpNozzle.strokeRoundedRect(-8, -20, 16, 50, 6);
+                
+                // Horizontal part (pointing left)
+                this.pumpNozzle.fillRoundedRect(-40, -8, 40, 16, 6);
+                this.pumpNozzle.strokeRoundedRect(-40, -8, 40, 16, 6);
+                
+                // Blue nozzle tip (spawn point)
+                this.pumpNozzle.fillStyle(0x4DB8E8, 1);
+                this.pumpNozzle.fillRoundedRect(-50, -12, 15, 24, 6);
+                this.pumpNozzle.strokeRoundedRect(-50, -12, 15, 24, 6);
+                
+                this.pumpContainer.add(this.pumpNozzle);
+                
+                // Calculate global spawn position
+                const spawnPoint = this.pumpNozzle.getWorldTransformMatrix();
+                this.nozzleSpawnX = this.pumpContainer.x + this.pumpNozzle.x - 50;
+                this.nozzleSpawnY = this.pumpContainer.y + this.pumpNozzle.y;
+                
+                // --- LAYER 2: PUMP BODY (FRONT) ---
+                const body = this.add.graphics();
+                body.fillStyle(0x00CED1, 1);
+                body.lineStyle(5, 0x000000, 1);
+                
+                // Main cyan box
+                body.fillRoundedRect(-50, -50, 100, 100, 12);
+                body.strokeRoundedRect(-50, -50, 100, 100, 12);
+                
+                this.pumpContainer.add(body);
+                
+                // Cute mascot face
+                this.createMascotFace();
+                
+                // Bottom platform
+                const platform = this.add.graphics();
+                platform.fillStyle(0x4DB8E8, 1);
+                platform.lineStyle(4, 0x000000, 1);
+                platform.fillRoundedRect(-60, 50, 120, 20, 8);
+                platform.strokeRoundedRect(-60, 50, 120, 20, 8);
+                this.pumpContainer.add(platform);
+            }
+
+            createMascotFace() {
+                // Happy face on pump
+                const face = this.add.graphics();
+                
+                // White circle background
+                face.fillStyle(0xFFFFFF, 1);
+                face.lineStyle(3, 0x000000, 1);
+                face.fillCircle(0, -10, 28);
+                face.strokeCircle(0, -10, 28);
+                
+                // Blue hair/helmet
+                face.fillStyle(0x4DB8E8, 1);
+                face.fillCircle(-8, -28, 8);
+                face.fillCircle(0, -32, 10);
+                face.fillCircle(8, -28, 8);
+                face.strokeCircle(-8, -28, 8);
+                face.strokeCircle(0, -32, 10);
+                face.strokeCircle(8, -28, 8);
+                
+                // Eyes
+                face.fillStyle(0x000000, 1);
+                face.fillCircle(-10, -15, 4);
+                face.fillCircle(10, -15, 4);
+                
+                // Eye shine
+                face.fillStyle(0xFFFFFF, 1);
+                face.fillCircle(-9, -16, 2);
+                face.fillCircle(11, -16, 2);
+                
+                // Happy smile
+                face.lineStyle(3, 0x000000, 1);
+                face.beginPath();
+                face.arc(0, -8, 12, 0.2, Math.PI - 0.2);
+                face.strokePath();
+                
+                this.pumpContainer.add(face);
+            }
+
+            setupInteractions() {
+                const { width, height } = this.cameras.main;
+                
+                // Large hit area for pump
+                const hitZone = this.add.rectangle(
+                    this.pumpContainer.x,
+                    this.pumpContainer.y,
+                    200,
+                    300,
+                    0x00ff00,
+                    0
+                );
+                hitZone.setInteractive({ useHandCursor: true });
+                
+                // Pump action on click/tap
+                hitZone.on('pointerdown', () => this.onPumpClick());
+                
+                // Visual feedback on hover (desktop only)
+                hitZone.on('pointerover', () => {
+                    this.tweens.add({
+                        targets: this.pumpContainer,
+                        scaleX: 1.05,
+                        scaleY: 1.05,
+                        duration: 150,
+                        ease: 'Back.easeOut'
+                    });
+                });
+                
+                hitZone.on('pointerout', () => {
+                    this.tweens.add({
+                        targets: this.pumpContainer,
+                        scaleX: 1,
+                        scaleY: 1,
+                        duration: 150
+                    });
+                });
+            }
+
+            spawnBalloon() {
+                if (this.currentBalloon) return;
+                
+                // Reset pump count
+                this.pumpCount = 0;
+                
+                // Create balloon container
+                this.currentBalloon = this.add.container(
+                    this.nozzleSpawnX,
+                    this.nozzleSpawnY
+                );
+                this.currentBalloon.setScale(0.25);
+                
+                // Random color
+                const colorIndex = Phaser.Math.Between(0, this.balloonColors.length - 1);
+                const balloonColor = this.balloonColors[colorIndex];
+                
+                // Current letter
+                const letter = this.letters[this.currentLetter % this.letters.length];
+                
+                // Create balloon graphics
+                this.createBalloonGraphics(this.currentBalloon, balloonColor, letter);
+                
+                // Store properties
+                this.currentBalloon.balloonColor = balloonColor;
+                this.currentBalloon.isReleased = false;
+            }
+
+            createBalloonGraphics(container, color, letter) {
+                // 1. STRING (wavy line)
+                const string = this.add.graphics();
+                string.lineStyle(3, 0x000000, 1);
+                string.beginPath();
+                string.moveTo(0, 8);
+                
+                // Create wavy string
+                for (let i = 0; i < 5; i++) {
+                    const y = 15 + i * 12;
+                    const x = Math.sin(i) * 4;
+                    string.lineTo(x, y);
+                }
+                string.strokePath();
+                
+                container.add(string);
+                container.stringGraphic = string;
+                
+                // 2. BALLOON BODY
+                const balloon = this.add.graphics();
+                
+                // Main balloon circle
+                balloon.fillStyle(color, 1);
+                balloon.lineStyle(4, 0x000000, 1);
+                balloon.fillCircle(0, -40, 50);
+                balloon.strokeCircle(0, -40, 50);
+                
+                // Knot at bottom
+                balloon.fillStyle(color, 1);
+                balloon.beginPath();
+                balloon.moveTo(-10, 0);
+                balloon.lineTo(10, 0);
+                balloon.lineTo(0, 12);
+                balloon.closePath();
+                balloon.fillPath();
+                balloon.strokePath();
+                
+                // Shine effect
+                balloon.fillStyle(0xFFFFFF, 0.4);
+                balloon.fillCircle(-18, -55, 14);
+                balloon.fillCircle(-12, -48, 8);
+                
+                // Pattern based on color
+                this.addBalloonPattern(balloon, color);
+                
+                container.add(balloon);
+                
+                // 3. LETTER
+                const letterText = this.add.text(0, -40, letter, {
+                    fontSize: '48px',
+                    fontFamily: 'Arial Black',
+                    color: '#FFFFFF',
+                    stroke: '#000000',
+                    strokeThickness: 8
+                }).setOrigin(0.5);
+                
+                container.add(letterText);
+            }
+
+            addBalloonPattern(graphics, color) {
+                // Add decorative pattern based on color
+                graphics.lineStyle(2, 0xFFFFFF, 0.3);
+                
+                if (color === 0xFF69B4 || color === 0xFF1493) {
+                    // Polka dots
+                    for (let i = 0; i < 8; i++) {
+                        const angle = (i / 8) * Math.PI * 2;
+                        const x = Math.cos(angle) * 25;
+                        const y = -40 + Math.sin(angle) * 25;
+                        graphics.fillStyle(0xFFFFFF, 0.2);
+                        graphics.fillCircle(x, y, 8);
+                    }
+                } else if (color === 0x4169E1) {
+                    // Chevron pattern
+                    for (let i = 0; i < 4; i++) {
+                        graphics.strokeRect(-30, -60 + i * 15, 60, 10);
+                    }
+                } else if (color === 0xFFD700 || color === 0xFF8C00) {
+                    // Diagonal stripes
+                    for (let i = -3; i < 4; i++) {
+                        graphics.moveTo(i * 15 - 40, -80);
+                        graphics.lineTo(i * 15 + 40, 0);
+                    }
+                    graphics.strokePath();
+                }
+            }
+
+            onPumpClick() {
+                if (!this.currentBalloon || this.isPumping) return;
+                
+                this.isPumping = true;
+                this.pumpCount++;
+                
+                // Handle pump animation
+                this.animatePumpHandle();
+                
+                // Inflate balloon
+                this.inflateBalloon();
+            }
+
+            animatePumpHandle() {
+                // Pump down
+                this.tweens.add({
+                    targets: this.pumpHandle,
+                    y: 50,
+                    duration: 120,
+                    ease: 'Cubic.easeOut',
+                    onComplete: () => {
+                        // Pump up
+                        this.tweens.add({
+                            targets: this.pumpHandle,
+                            y: this.pumpHandleRestY,
+                            duration: 150,
+                            ease: 'Cubic.easeOut',
+                            onComplete: () => {
+                                this.isPumping = false;
+                            }
+                        });
+                    }
+                });
+            }
+
+            inflateBalloon() {
+                if (!this.currentBalloon) return;
+                
+                const targetScale = 0.25 + (this.pumpCount * 0.15);
+                
+                // Squash and stretch effect
+                this.tweens.add({
+                    targets: this.currentBalloon,
+                    scaleX: targetScale * 1.15,
+                    scaleY: targetScale * 0.85,
+                    duration: 100,
+                    ease: 'Quad.easeOut',
+                    onComplete: () => {
+                        // Return to normal with elastic bounce
+                        this.tweens.add({
+                            targets: this.currentBalloon,
+                            scaleX: targetScale,
+                            scaleY: targetScale,
+                            duration: 200,
+                            ease: 'Elastic.easeOut',
+                            onComplete: () => {
+                                // Release at max pumps
+                                if (this.pumpCount >= this.maxPumps) {
+                                    this.releaseBalloon();
+                                }
+                            }
+                        });
+                    }
+                });
+                
+                // Rotation wobble
+                const wobble = Phaser.Math.Between(-12, 12);
+                this.tweens.add({
+                    targets: this.currentBalloon,
+                    angle: wobble,
+                    duration: 150,
+                    yoyo: true,
+                    ease: 'Sine.easeInOut'
+                });
+            }
+
+            releaseBalloon() {
+                if (!this.currentBalloon) return;
+                
+                const balloon = this.currentBalloon;
+                balloon.isReleased = true;
+                
+                // Random flight direction
+                balloon.velocityX = Phaser.Math.Between(-120, -60);
+                balloon.velocityY = Phaser.Math.Between(-140, -100);
+                balloon.time = 0;
+                
+                // Make it interactive for popping
+                const hitArea = new Phaser.Geom.Circle(0, -40, 80);
+                balloon.setInteractive(hitArea, Phaser.Geom.Circle.Contains, { useHandCursor: true });
+                
+                balloon.on('pointerdown', () => this.popBalloon(balloon));
+                
+                // Add to balloons array
+                this.balloons.push(balloon);
+                
+                // Clear current
+                this.currentBalloon = null;
+                this.currentLetter++;
+                
+                // Spawn next balloon
+                this.time.delayedCall(1000, () => this.spawnBalloon());
+            }
+
+            popBalloon(balloon) {
+                if (!balloon || !balloon.active) return;
+                
+                // Create explosion
+                this.createBurstEffect(balloon.x, balloon.y - 40, balloon.balloonColor);
+                
+                // Remove from array
+                const index = this.balloons.indexOf(balloon);
+                if (index > -1) {
+                    this.balloons.splice(index, 1);
+                }
+                
+                balloon.destroy();
+            }
+
+            createBurstEffect(x, y, color) {
+                // Camera shake
+                this.cameras.main.shake(150, 0.008);
+                
+                // Star burst
+                const burst = this.add.star(x, y, 12, 15, 35, color);
+                burst.setStrokeStyle(5, 0x000000);
+                
+                this.tweens.add({
+                    targets: burst,
+                    scale: 3,
+                    alpha: 0,
+                    angle: 360,
+                    duration: 500,
+                    ease: 'Cubic.easeOut',
+                    onComplete: () => burst.destroy()
+                });
+                
+                // Particle explosion (16 pieces)
+                for (let i = 0; i < 16; i++) {
+                    const angle = (i / 16) * Math.PI * 2;
+                    const speed = 120 + Math.random() * 80;
+                    
+                    const particle = this.add.graphics();
+                    particle.fillStyle(color, 1);
+                    particle.lineStyle(2, 0x000000, 1);
+                    
+                    const size = 6 + Math.random() * 8;
+                    particle.fillCircle(x, y, size);
+                    particle.strokeCircle(x, y, size);
+                    
+                    this.tweens.add({
+                        targets: particle,
+                        x: x + Math.cos(angle) * speed,
+                        y: y + Math.sin(angle) * speed + 60,
+                        alpha: 0,
+                        duration: 700 + Math.random() * 400,
+                        ease: 'Cubic.easeOut',
+                        onComplete: () => particle.destroy()
+                    });
+                }
+                
+                // "POP!" text
+                const popText = this.add.text(x, y, 'POP!', {
+                    fontSize: '72px',
+                    fontFamily: 'Arial Black',
+                    color: '#FFFF00',
+                    stroke: '#FF0000',
+                    strokeThickness: 10
+                }).setOrigin(0.5).setScale(0);
+                
+                this.tweens.add({
+                    targets: popText,
+                    scale: 2,
+                    y: y - 120,
+                    alpha: 0,
+                    duration: 1000,
+                    ease: 'Back.easeOut',
+                    onComplete: () => popText.destroy()
+                });
+            }
+
+            createAmbientParticles() {
+                // Subtle floating particles for atmosphere
+                this.time.addEvent({
+                    delay: 2000,
+                    callback: () => {
+                        const { width, height } = this.cameras.main;
+                        
+                        const particle = this.add.circle(
+                            Phaser.Math.Between(0, width),
+                            height + 20,
+                            Phaser.Math.Between(2, 5),
+                            0xFFFFFF,
+                            0.4
+                        );
+                        
+                        this.tweens.add({
+                            targets: particle,
+                            y: -20,
+                            alpha: 0,
+                            duration: 8000 + Math.random() * 4000,
+                            ease: 'Sine.easeInOut',
+                            onComplete: () => particle.destroy()
+                        });
+                    },
+                    loop: true
+                });
+            }
+
+            update(time, delta) {
+                const dt = delta * 0.001;
+                
+                // Update all flying balloons
+                this.balloons.forEach(balloon => {
+                    if (!balloon.active || !balloon.isReleased) return;
+                    
+                    balloon.time += dt;
+                    
+                    // Horizontal drift (wind)
+                    balloon.x += balloon.velocityX * dt;
+                    
+                    // Vertical float with bobbing
+                    const bob = Math.sin(balloon.time * 2.5) * 18;
+                    balloon.y += (balloon.velocityY + bob) * dt;
+                    
+                    // String sway
+                    if (balloon.stringGraphic) {
+                        balloon.stringGraphic.rotation = Math.sin(balloon.time * 3) * 0.2;
+                    }
+                    
+                    // Gentle rotation
+                    balloon.angle += Math.sin(balloon.time * 1.5) * 0.3;
+                    
+                    // Remove if off-screen
+                    if (balloon.x < -150 || balloon.y < -200 || balloon.x > this.cameras.main.width + 150) {
+                        const index = this.balloons.indexOf(balloon);
+                        if (index > -1) {
+                            this.balloons.splice(index, 1);
+                        }
+                        balloon.destroy();
+                    }
+                });
+            }
+        }
+
+        // ============================================
+        // GAME CONFIGURATION
+        // ============================================
+        const config = {
+            type: Phaser.AUTO,
+            width: 1024,
+            height: 768,
+            parent: 'game-container',
+            backgroundColor: '#FFF8DC',
+            scale: {
+                mode: Phaser.Scale.FIT,
+                autoCenter: Phaser.Scale.CENTER_BOTH
+            },
+            scene: BalloonPumpGame,
+            render: {
+                antialias: true,
+                pixelArt: false
+            }
+        };
+
+        // Initialize game
+        const game = new Phaser.Game(config);
+        
+        console.log('🎈 Balloon Pump Game - IDZ Digital Assignment');
+        console.log('📧 Ready to submit to careers@idzdigital.com');
+    </script>
+</body>
+</html>
